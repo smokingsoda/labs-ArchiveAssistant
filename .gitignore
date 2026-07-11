@@ -24,6 +24,20 @@ captures/
 # Kotlin
 .kotlin/
 
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.dist-info/
+.pytest_cache/
+.coverage/
+htmlcov/
+dist/
+build/
+*.egg
+
 # OS files
 .DS_Store
 Thumbs.db
+.superpowers/
