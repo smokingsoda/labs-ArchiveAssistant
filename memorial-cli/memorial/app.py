@@ -149,8 +149,17 @@ class ItemFormScreen(ModalScreen[Optional[KnowledgeItem]]):
             self.notify("标题和摘要不能为空", severity="error")
             return
 
-        topic_id = str(self.query_one("#topic_id", Select).value)
-        content_type = str(self.query_one("#content_type", Select).value)
+        topic_id_val = self.query_one("#topic_id", Select).value
+        if topic_id_val is Select.BLANK:
+            self.notify("请选择部门", severity="error")
+            return
+        topic_id = str(topic_id_val)
+
+        content_type_val = self.query_one("#content_type", Select).value
+        if content_type_val is Select.BLANK:
+            self.notify("请选择内容类型", severity="error")
+            return
+        content_type = str(content_type_val)
         source_url_raw = self.query_one("#source_url", Input).value.strip()
         full_text = self.query_one("#full_text", TextArea).text
 
@@ -287,7 +296,7 @@ class MemorialApp(App[None]):
         self._populate_item_list()
         # Select first ministry
         ml = self.query_one("#ministry-list", ListView)
-        if ml._nodes:  # type: ignore[attr-defined]
+        if len(ml) > 0:
             ml.index = 0
 
     # ── Ministry panel ────────────────────────────────────────────────────────
@@ -370,6 +379,7 @@ class MemorialApp(App[None]):
             if result is not None:
                 insert_item(result)
                 if result.topic_id == self._current_ministry.ministry_id:
+                    self.action_clear_search()
                     self._populate_item_list()
 
         self.push_screen(ItemFormScreen(), _on_result)
@@ -384,6 +394,7 @@ class MemorialApp(App[None]):
         def _on_result(result: Optional[KnowledgeItem]) -> None:
             if result is not None:
                 update_item(result)
+                self.action_clear_search()
                 self._populate_item_list()
 
         self.push_screen(ItemFormScreen(item), _on_result)
@@ -398,6 +409,7 @@ class MemorialApp(App[None]):
         def _on_confirmed(confirmed: bool) -> None:
             if confirmed:
                 delete_item(item.id)
+                self.action_clear_search()
                 self._populate_item_list()
                 self.notify(f"已删除「{item.title}」")
 
