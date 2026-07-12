@@ -25,6 +25,7 @@ from textual.widgets import (
 from .models import KnowledgeItem, PendingItem, SixMinistry, CONTENT_TYPE_LABELS
 from .pending_storage import count_pending, delete_pending_item, get_pending_items
 from .storage import (
+    approve_pending_item,
     delete_item,
     get_items_by_ministry,
     insert_item,
@@ -325,8 +326,8 @@ class MemorialApp(App[None]):
             raw_id = event.item.id or ""
             if raw_id == "pending":
                 if not self._viewing_pending:
-                    self._viewing_pending = True
                     self.action_clear_search()
+                    self._viewing_pending = True
                     self._populate_pending_list()
             elif raw_id.startswith("m-"):
                 ministry_id = raw_id[2:]
@@ -501,8 +502,7 @@ class MemorialApp(App[None]):
 
         def _on_result(result: Optional[KnowledgeItem]) -> None:
             if result is not None:
-                insert_item(result)
-                delete_pending_item(pending.id)
+                approve_pending_item(result, pending.id)
                 self._refresh_pending_ministry_label()
                 self._populate_pending_list()
                 ministry = SixMinistry.by_id(result.topic_id)
@@ -533,8 +533,7 @@ class MemorialApp(App[None]):
             file_name=None,
             created_at=pending.fetched_at,
         )
-        insert_item(knowledge_item)
-        delete_pending_item(pending.id)
+        approve_pending_item(knowledge_item, pending.id)
         self._refresh_pending_ministry_label()
         self._populate_pending_list()
         ministry = SixMinistry.by_id(pending.suggested_topic_id)

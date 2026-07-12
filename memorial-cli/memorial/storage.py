@@ -91,6 +91,23 @@ def delete_item(item_id: str) -> None:
         conn.execute("DELETE FROM knowledge_items WHERE id = ?", (item_id,))
 
 
+def approve_pending_item(item: KnowledgeItem, pending_id: str) -> None:
+    """Insert the approved knowledge item and remove its pending record in a
+    single transaction, so a crash between the two never leaves the item in
+    both tables (or leaves neither if the connection is rolled back)."""
+    with _connect() as conn:
+        conn.execute(
+            """INSERT INTO knowledge_items
+               (id, topic_id, content_type, title, summary, full_text,
+                source_url, document_format, file_name, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (item.id, item.topic_id, item.content_type, item.title, item.summary,
+             item.full_text, item.source_url, item.document_format,
+             item.file_name, item.created_at),
+        )
+        conn.execute("DELETE FROM pending_items WHERE id = ?", (pending_id,))
+
+
 def search_items(query: str) -> list[KnowledgeItem]:
     pattern = f"%{query}%"
     with _connect() as conn:

@@ -79,3 +79,12 @@ def test_search_by_title():
 def test_search_returns_empty_on_no_match():
     storage.insert_item(_item())
     assert storage.search_items("不存在的词") == []
+
+
+def test_approve_pending_item_is_transactional():
+    from memorial.pending_storage import init_pending_db
+
+    init_pending_db()
+    item = _item(id="shared-id", topic_id="rites", title="批准的条目")
+    storage.approve_pending_item(item, pending_id="shared-id")
+    assert len(storage.get_items_by_ministry("rites")) == 1
