@@ -74,15 +74,18 @@ def classify_entry(
         topic_id = data["topic_id"]
         if SixMinistry.by_id(topic_id) is None:
             return None
+        worth_reading = data["worth_reading"]
+        if not isinstance(worth_reading, bool):
+            return None
         return AiClassification(
             topic_id=topic_id,
             title=str(data["title"]).strip(),
             summary=str(data["summary"]).strip(),
             classification_reason=str(data["classification_reason"]).strip(),
-            worth_reading=bool(data["worth_reading"]),
+            worth_reading=worth_reading,
             worth_reading_reason=str(data["worth_reading_reason"]).strip(),
         )
-    except (KeyError, ValueError, TypeError, json.JSONDecodeError):
+    except Exception:
         return None
 
 

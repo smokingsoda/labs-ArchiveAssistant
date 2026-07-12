@@ -93,3 +93,44 @@ def test_classify_entry_anthropic_endpoint_and_headers():
     assert transport.last_request.endpoint == "https://api.example.com/v1/messages"
     assert transport.last_request.headers["x-api-key"] == "sk-test"
     assert transport.last_request.headers["anthropic-version"] == "2023-06-01"
+
+
+def test_classify_entry_returns_none_on_empty_choices_array():
+    body = json.dumps({"choices": []})
+    transport = FakeTransport(AiResponse(status_code=200, body=body))
+    result = classify_entry(_config(), "t", "s", "https://a.com", transport=transport)
+    assert result is None
+
+
+def test_classify_entry_returns_none_on_null_content():
+    body = json.dumps({"choices": [{"message": {"content": None}}]})
+    transport = FakeTransport(AiResponse(status_code=200, body=body))
+    result = classify_entry(_config(), "t", "s", "https://a.com", transport=transport)
+    assert result is None
+
+
+def test_classify_entry_returns_none_on_empty_gemini_candidates():
+    body = json.dumps({"candidates": []})
+    transport = FakeTransport(AiResponse(status_code=200, body=body))
+    result = classify_entry(_config(engine_type="gemini"), "t", "s", "https://a.com", transport=transport)
+    assert result is None
+
+
+def test_classify_entry_returns_none_on_non_bool_worth_reading():
+    payload = dict(VALID_PAYLOAD, worth_reading="false")
+    transport = FakeTransport(_openai_response(payload))
+    result = classify_entry(_config(), "t", "s", "https://a.com", transport=transport)
+    assert result is None
+
+
+def test_classify_entry_gemini_endpoint_and_query_param():
+    body = json.dumps({
+        "candidates": [{"content": {"parts": [{"text": json.dumps(VALID_PAYLOAD)}]}}]
+    })
+    transport = FakeTransport(AiResponse(status_code=200, body=body))
+    result = classify_entry(_config(engine_type="gemini"), "t", "s", "https://a.com", transport=transport)
+    assert result is not None
+    assert transport.last_request.endpoint == (
+        "https://api.example.com/v1/models/gpt-4o-mini:generateContent?key=sk-test"
+    )
+    assert transport.last_request.headers == {}
