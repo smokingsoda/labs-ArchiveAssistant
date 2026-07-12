@@ -42,3 +42,18 @@ class KnowledgeItem:
     document_format: Optional[str]
     file_name: Optional[str]
     created_at: int  # epoch milliseconds
+
+
+@dataclass
+class PendingItem:
+    id: str
+    source_feed_name: str
+    source_url: str
+    suggested_topic_id: Optional[str]
+    title: str
+    summary: str
+    full_text: str
+    classification_reason: Optional[str]
+    worth_reading_reason: Optional[str]
+    ai_status: str  # "ok" | "failed"
+    fetched_at: int  # epoch milliseconds
