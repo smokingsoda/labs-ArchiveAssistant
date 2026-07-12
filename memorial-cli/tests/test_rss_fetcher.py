@@ -1,5 +1,5 @@
 import pytest
-from memorial.rss_fetcher import parse_feed, FeedEntry
+from memorial.rss_fetcher import parse_feed, FeedEntry, _detect_encoding
 
 RSS_FIXTURE = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -83,3 +83,33 @@ def test_parse_rss_skips_items_missing_title_or_link():
     entries = parse_feed(xml)
     assert len(entries) == 1
     assert entries[0].title == "正常"
+
+
+def test_detect_encoding_prefers_header_charset():
+    assert _detect_encoding(b"<rss></rss>", "gb2312") == "gb2312"
+
+
+def test_detect_encoding_falls_back_to_xml_prolog():
+    xml_bytes = '<?xml version="1.0" encoding="GBK"?><rss></rss>'.encode("gbk")
+    assert _detect_encoding(xml_bytes, None) == "GBK"
+
+
+def test_detect_encoding_defaults_to_utf8():
+    assert _detect_encoding(b"<rss></rss>", None) == "utf-8"
+
+
+def test_parse_atom_prefers_alternate_link_over_self():
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <title>文章标题</title>
+    <link rel="self" href="https://example.com/feed.xml"/>
+    <link rel="alternate" href="https://example.com/article-1"/>
+    <summary>摘要</summary>
+    <updated>2024-01-01T08:00:00Z</updated>
+  </entry>
+</feed>
+"""
+    entries = parse_feed(xml)
+    assert len(entries) == 1
+    assert entries[0].link == "https://example.com/article-1"

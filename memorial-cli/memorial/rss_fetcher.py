@@ -1,3 +1,4 @@
+import re
 import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -17,7 +18,18 @@ class FeedEntry:
 def fetch_feed(url: str) -> list[FeedEntry]:
     with urllib.request.urlopen(url, timeout=15) as response:
         raw = response.read()
-    return parse_feed(raw.decode("utf-8", errors="replace"))
+        header_charset = response.headers.get_content_charset()
+    encoding = _detect_encoding(raw, header_charset)
+    return parse_feed(raw.decode(encoding, errors="replace"))
+
+
+def _detect_encoding(raw: bytes, header_charset: Optional[str]) -> str:
+    if header_charset:
+        return header_charset
+    match = re.search(rb'encoding=["\']([\w-]+)["\']', raw[:200])
+    if match:
+        return match.group(1).decode("ascii")
+    return "utf-8"
 
 
 def parse_feed(xml_text: str) -> list[FeedEntry]:
@@ -48,13 +60,22 @@ def _parse_atom(root: ET.Element) -> list[FeedEntry]:
     entries = []
     for entry in root.findall(f"{ATOM_NS}entry"):
         title = _text(entry, f"{ATOM_NS}title")
-        link_el = entry.find(f"{ATOM_NS}link")
-        link = link_el.get("href", "") if link_el is not None else ""
+        link = _select_atom_link(entry)
         summary = _text(entry, f"{ATOM_NS}summary")
         published = _text(entry, f"{ATOM_NS}updated") or None
         if title and link:
             entries.append(FeedEntry(title=title, link=link, summary=summary, published=published))
     return entries
+
+
+def _select_atom_link(entry: ET.Element) -> str:
+    links = entry.findall(f"{ATOM_NS}link")
+    for link_el in links:
+        if link_el.get("rel", "alternate") == "alternate":
+            return link_el.get("href", "")
+    if links:
+        return links[0].get("href", "")
+    return ""
 
 
 def _text(el: ET.Element, tag: str) -> str:
