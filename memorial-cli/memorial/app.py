@@ -23,7 +23,7 @@ from textual.widgets import (
 )
 
 from .models import KnowledgeItem, PendingItem, SixMinistry, CONTENT_TYPE_LABELS
-from .pending_storage import count_pending, get_pending_items
+from .pending_storage import count_pending, delete_pending_item, get_pending_items
 from .storage import (
     delete_item,
     get_items_by_ministry,
@@ -104,9 +104,10 @@ class ItemFormScreen(ModalScreen[Optional[KnowledgeItem]]):
         ("图像截图", "image_screenshot"),
     ]
 
-    def __init__(self, item: Optional[KnowledgeItem] = None) -> None:
+    def __init__(self, item: Optional[KnowledgeItem] = None, force_blank_topic: bool = False) -> None:
         super().__init__()
         self._item = item
+        self._force_blank_topic = force_blank_topic
 
     def compose(self) -> ComposeResult:
         item = self._item
@@ -114,9 +115,13 @@ class ItemFormScreen(ModalScreen[Optional[KnowledgeItem]]):
             yield Label("标题 *")
             yield Input(value=item.title if item else "", placeholder="条目标题", id="title")
             yield Label("所属部门 *")
+            topic_default = (
+                Select.NULL if self._force_blank_topic
+                else (item.topic_id if item else "rites")
+            )
             yield Select(
                 self.MINISTRY_OPTIONS,
-                value=item.topic_id if item else "rites",
+                value=topic_default,
                 id="topic_id",
             )
             yield Label("内容类型 *")
@@ -151,13 +156,13 @@ class ItemFormScreen(ModalScreen[Optional[KnowledgeItem]]):
             return
 
         topic_id_val = self.query_one("#topic_id", Select).value
-        if topic_id_val is Select.BLANK:
+        if topic_id_val is Select.NULL:
             self.notify("请选择部门", severity="error")
             return
         topic_id = str(topic_id_val)
 
         content_type_val = self.query_one("#content_type", Select).value
-        if content_type_val is Select.BLANK:
+        if content_type_val is Select.NULL:
             self.notify("请选择内容类型", severity="error")
             return
         content_type = str(content_type_val)
@@ -267,6 +272,8 @@ class MemorialApp(App[None]):
         Binding("a", "add_item", "新增"),
         Binding("e", "edit_item", "编辑"),
         Binding("d", "delete_item", "删除"),
+        Binding("y", "approve_pending", "准奏", show=False),
+        Binding("n", "reject_pending", "驳回", show=False),
         Binding("slash", "toggle_search", "搜索"),
         Binding("escape", "clear_search", "清除搜索", show=False),
         Binding("o", "open_url", "打开来源"),
@@ -454,6 +461,10 @@ class MemorialApp(App[None]):
         self.push_screen(ItemFormScreen(), _on_result)
 
     def action_edit_item(self) -> None:
+        if self._viewing_pending:
+            self._edit_pending_item()
+            return
+
         if self._current_item is None:
             self.notify("没有选中的条目", severity="warning")
             return
@@ -467,6 +478,79 @@ class MemorialApp(App[None]):
                 self._populate_item_list()
 
         self.push_screen(ItemFormScreen(item), _on_result)
+
+    def _edit_pending_item(self) -> None:
+        pending = self._current_pending_item
+        if pending is None:
+            self.notify("没有选中的待批奏章", severity="warning")
+            return
+
+        prefill = KnowledgeItem(
+            id=pending.id,
+            topic_id=pending.suggested_topic_id or "rites",
+            content_type="web_article",
+            title=pending.title,
+            summary=pending.summary,
+            full_text=pending.full_text,
+            source_url=pending.source_url,
+            document_format=None,
+            file_name=None,
+            created_at=pending.fetched_at,
+        )
+        force_blank = pending.suggested_topic_id is None
+
+        def _on_result(result: Optional[KnowledgeItem]) -> None:
+            if result is not None:
+                insert_item(result)
+                delete_pending_item(pending.id)
+                self._refresh_pending_ministry_label()
+                self._populate_pending_list()
+                ministry = SixMinistry.by_id(result.topic_id)
+                self.notify(f"已准奏，归入「{ministry.label if ministry else result.topic_id}」")
+
+        self.push_screen(ItemFormScreen(prefill, force_blank_topic=force_blank), _on_result)
+
+    def action_approve_pending(self) -> None:
+        if not self._viewing_pending:
+            return
+        pending = self._current_pending_item
+        if pending is None:
+            self.notify("没有选中的待批奏章", severity="warning")
+            return
+        if pending.suggested_topic_id is None or SixMinistry.by_id(pending.suggested_topic_id) is None:
+            self.notify("请先编辑指定部门", severity="warning")
+            return
+
+        knowledge_item = KnowledgeItem(
+            id=pending.id,
+            topic_id=pending.suggested_topic_id,
+            content_type="web_article",
+            title=pending.title,
+            summary=pending.summary,
+            full_text=pending.full_text,
+            source_url=pending.source_url,
+            document_format=None,
+            file_name=None,
+            created_at=pending.fetched_at,
+        )
+        insert_item(knowledge_item)
+        delete_pending_item(pending.id)
+        self._refresh_pending_ministry_label()
+        self._populate_pending_list()
+        ministry = SixMinistry.by_id(pending.suggested_topic_id)
+        self.notify(f"已准奏，归入「{ministry.label}」")
+
+    def action_reject_pending(self) -> None:
+        if not self._viewing_pending:
+            return
+        pending = self._current_pending_item
+        if pending is None:
+            self.notify("没有选中的待批奏章", severity="warning")
+            return
+        delete_pending_item(pending.id)
+        self._refresh_pending_ministry_label()
+        self._populate_pending_list()
+        self.notify(f"已驳回「{pending.title}」")
 
     def action_delete_item(self) -> None:
         if self._viewing_pending:
