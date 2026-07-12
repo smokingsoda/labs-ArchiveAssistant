@@ -345,6 +345,8 @@ class MemorialApp(App[None]):
             self._refresh_detail()
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
+        if self._viewing_pending:
+            return
         if event.list_view.id == "item-list" and self._current_item is not None:
             self.push_screen(ReaderScreen(self._current_item))
 
